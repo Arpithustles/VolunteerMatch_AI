@@ -8,6 +8,12 @@ Volunteers can discover opportunities, receive explainable AI matches, apply, ge
 
 ---
 
+## Railway deployment
+
+Use the repository-root `Dockerfile` as the Railway builder. It installs Node for the frontend build, installs Python dependencies for the API, and serves both from one service. In Railway, clear any custom build command that runs `npm` directly, and make sure the service uses this Dockerfile.
+
+Configure a persistent PostgreSQL `DATABASE_URL`, a random `SECRET_KEY` of at least 32 characters, `ENVIRONMENT=production`, and `SEED_DEMO_DATA=false` in Railway's Variables. Set `OPENAI_API_KEY` there if you want OpenAI-powered assistant replies. Keep credentials out of GitHub and frontend `VITE_*` variables.
+
 ## Single-service Render deployment
 
 The root-level `render.yaml` configures one Python web service. The FastAPI process serves both the API and the built Vite application from the same origin; Vite assets are served under `/assets`, and client-side routes fall back to `index.html`. Unknown API routes remain JSON 404 responses.
