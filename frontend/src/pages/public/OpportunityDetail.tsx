@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock3,
   MapPin,
+  Heart,
   ShieldCheck,
   Sparkles,
   Users,
@@ -16,6 +17,33 @@ import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../components/Toast";
 import { Spinner, ErrorState } from "../../components/UI";
 import { getCategoryImage } from "../../data/eventCategories";
+import GoogleMapPreview from "../../components/GoogleMapPreview";
+
+type RazorpayCheckoutResult = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
+
+type RazorpayOptions = {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  handler: (result: RazorpayCheckoutResult) => void | Promise<void>;
+  modal: { ondismiss: () => void };
+};
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => {
+      open: () => void;
+      on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
+    };
+  }
+}
 
 const formatDate = (value?: string | null) => {
   if (!value) return "TBD";
@@ -43,6 +71,15 @@ export default function OpportunityDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [applying, setApplying] = useState(false);
+  const [paymentsEnabled, setPaymentsEnabled] = useState(false);
+  const [contributionAmount, setContributionAmount] = useState(100);
+  const [paying, setPaying] = useState(false);
+
+  useEffect(() => {
+    api.get<{ enabled: boolean }>("/payments/config")
+      .then((config) => setPaymentsEnabled(config.enabled))
+      .catch((e) => push(`Payments are currently unavailable: ${e.message}`, "error"));
+  }, [push]);
 
   useEffect(() => {
     setLoading(true);
@@ -88,6 +125,73 @@ export default function OpportunityDetail() {
       push(e.message || "Could not apply", "error");
     } finally {
       setApplying(false);
+    }
+  };
+
+  const contribute = async () => {
+    if (!user) {
+      nav("/login");
+      return;
+    }
+    if (user.role !== "volunteer") {
+      push("Only volunteer accounts can make a contribution", "error");
+      return;
+    }
+
+    setPaying(true);
+    try {
+      const order = await api.post<{
+        order_id: string;
+        amount: number;
+        currency: string;
+        key_id: string;
+      }>("/payments/orders", {
+        amount_rupees: contributionAmount,
+        opportunity_id: Number(id),
+      });
+
+      if (!window.Razorpay) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://checkout.razorpay.com/v1/checkout.js";
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("Could not load Razorpay checkout"));
+          document.body.appendChild(script);
+        });
+      }
+      if (!window.Razorpay) throw new Error("Razorpay checkout did not initialize");
+
+      const checkout = new window.Razorpay({
+        key: order.key_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: "VolunteerMatch AI",
+        description: `Contribution for ${opp.title}`,
+        order_id: order.order_id,
+        handler: async (result) => {
+          try {
+            await api.post("/payments/verify", {
+              order_id: result.razorpay_order_id,
+              payment_id: result.razorpay_payment_id,
+              signature: result.razorpay_signature,
+            });
+            push("Payment received. Thank you for your contribution!", "success");
+          } catch (e: any) {
+            push(e.message || "We could not confirm the payment. Contact support before retrying.", "error");
+          } finally {
+            setPaying(false);
+          }
+        },
+        modal: { ondismiss: () => setPaying(false) },
+      });
+      checkout.on("payment.failed", (response) => {
+        push(response.error?.description || "Payment could not be completed", "error");
+        setPaying(false);
+      });
+      checkout.open();
+    } catch (e: any) {
+      push(e.message || "Could not start payment", "error");
+      setPaying(false);
     }
   };
 
@@ -205,6 +309,9 @@ export default function OpportunityDetail() {
                   label="Volunteers"
                   value={`${opp.approved_count || 0} approved of ${opp.volunteers_required}`}
                 />
+              </div>
+              <div className="mt-6">
+                <GoogleMapPreview location={opp.location} />
               </div>
             </section>
 
@@ -376,6 +483,40 @@ export default function OpportunityDetail() {
                 </div>
               </div>
             </div>
+
+            {paymentsEnabled && (
+              <div className="mt-4 rounded-[1.5rem] border border-emerald-200 bg-white p-5 dark:border-emerald-900 dark:bg-slate-900">
+                <div className="flex items-center gap-2">
+                  <Heart className="h-4 w-4 text-emerald-600" />
+                  <p className="text-sm font-bold text-ink-900 dark:text-white">Support this opportunity</p>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Secure one-time contribution via Razorpay. Contributions go to the platform&apos;s configured merchant account and are not automatically paid out to organizers.
+                </p>
+                <label className="mt-4 block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="contribution-amount">
+                  Contribution amount (INR)
+                </label>
+                <select
+                  id="contribution-amount"
+                  value={contributionAmount}
+                  onChange={(event) => setContributionAmount(Number(event.target.value))}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                >
+                  <option value={50}>₹50</option>
+                  <option value={100}>₹100</option>
+                  <option value={250}>₹250</option>
+                  <option value={500}>₹500</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={contribute}
+                  disabled={paying}
+                  className="mt-3 w-full rounded-xl border border-emerald-600 px-4 py-2.5 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-60 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                >
+                  {paying ? "Opening secure checkout..." : "Contribute securely"}
+                </button>
+              </div>
+            )}
           </aside>
         </div>
       </div>

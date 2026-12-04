@@ -24,6 +24,10 @@ Create a persistent PostgreSQL database in Render (or use an existing reachable 
 | `OPENAI_BASE_URL` | Optional | OpenAI-compatible API base URL; defaults to OpenAI. |
 | `OPENAI_MODEL` | Optional | Defaults to `gpt-4o-mini`. |
 | `CORS_ORIGINS` | Optional | Comma-separated trusted origins for cross-origin clients. Same-origin deployment does not require CORS. |
+| `EMAIL_OTP_REQUIRED` | Optional | Set to `true` to require email OTP verification at registration. Requires the SMTP settings below. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` | Optional | SMTP transport for registration verification emails. Use a provider app password or SMTP credential, not an account password. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Optional | Enables INR contribution checkout; keep the secret server-side and use Razorpay test credentials outside production. |
+| `RAZORPAY_WEBHOOK_SECRET` | Optional | Secret used to validate Razorpay `payment.captured` webhooks at `/payments/webhook`. |
 | `ALGORITHM` | Optional | JWT signing algorithm; defaults to `HS256`. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Optional | JWT lifetime; defaults to 1440. |
 | `MATCH_WEIGHTS` | Optional | JSON weights for matching factors; defaults to the documented 30/20/15/10/10/10/5 baseline. |
@@ -57,7 +61,12 @@ With demo seeding disabled, create the first administrator once after the servic
 - **Complete workflow** — opportunity publishing, applications, capacity-safe approvals, schedules with conflict warnings, event-day tasks, verified participation hours, feedback and saved opportunities.
 - **Organizer analytics** — real applicant, opportunity and participation metrics from the database.
 - **Assistant** — platform-aware chat helper for volunteers and organizers.
+- **Google Maps** — embedded map previews and directions links on opportunity details and organizer forms.
+- **Email OTP** — optional, expiring, attempt-limited registration verification via configured SMTP.
+- **Razorpay** — optional INR contribution checkout with signed payment verification and capture webhooks.
 - **Tested backend** — pytest suite covering auth, roles, matching, applications and the end-to-end API flow.
+
+Payment note: contributions are charged to the configured Razorpay merchant account. This project does not implement organizer payouts or refunds; enable contributions only when the merchant and contribution handling are configured appropriately.
 
 ---
 
@@ -79,7 +88,7 @@ VolunteerMatch_AI_Project/
 ├─ backend/
 │  ├─ app/
 │  │  ├─ api/routers/          # auth, users, profiles, opportunities, matching,
-│  │  │                        # applications, schedules, tasks, participation,
+│  │  │                        # applications, schedules, tasks, participation, payments,
 │  │  │                        # feedback, saved, analytics, assistant
 │  │  ├─ core/                 # settings and security helpers
 │  │  ├─ db/                   # engine, session, base
@@ -121,6 +130,8 @@ python -m venv .venv
 pip install -r requirements.txt
 .\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
+
+To enable OpenAI replies in the assistant, set `OPENAI_API_KEY` in `backend/.env` (create it from `..\.env.example` if needed). Keep the key in this backend-only file; do not put it in a `VITE_*` variable or commit it.
 
 The database schema is created automatically on startup. Demo data is seeded by default in development; set `SEED_DEMO_DATA=false` in production.
 
@@ -222,7 +233,7 @@ Consent records and a self-declared safety response are persisted. A self-declar
 
 | Area           | Endpoints                                                                 |
 | -------------- | ------------------------------------------------------------------------- |
-| Auth           | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`                  |
+| Auth           | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`; OTP config/request/verify under `/auth/otp/*` |
 | Users / admin  | `GET /users`, `GET /users/ngos`, `PATCH /users/{id}/status`                |
 | Profiles       | `GET/PUT /profiles/me`                                                     |
 | Opportunities  | `GET /opportunities`, `GET /opportunities/mine`, `GET/POST/PUT/DELETE /opportunities/{id}` |
@@ -235,6 +246,7 @@ Consent records and a self-declared safety response are persisted. A self-declar
 | Saved          | `GET/POST/DELETE /saved`                                                   |
 | Analytics      | `GET /analytics/public`, `/analytics/categories`, `/analytics/volunteer`, `/analytics/ngo`, `/analytics/admin` |
 | Assistant      | `POST /assistant/chat`                                                     |
+| Payments       | `GET /payments/config`, `POST /payments/orders`, `POST /payments/verify`, `POST /payments/webhook` |
 
 The public discovery endpoint supports `q`, `category`, `location`, `mode`, `skills`, `availability`, `date_from`, `sort`, `page` and `page_size`.
 

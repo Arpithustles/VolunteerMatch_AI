@@ -9,7 +9,7 @@ from app.db.session import engine, Base, SessionLocal
 from app.db.migrations import migrate_existing_schema
 from app.api.routers import (
     analytics, applications, assistant, auth, feedback, matching, notifications,
-    opportunities, participation, profiles, saved, schedules, tasks, users,
+    opportunities, participation, payments, profiles, saved, schedules, tasks, users,
 )
 from app.seed.seed_data import seed_if_empty
 
@@ -43,6 +43,7 @@ app.include_router(applications.router)
 app.include_router(schedules.router)
 app.include_router(tasks.router)
 app.include_router(participation.router)
+app.include_router(payments.router)
 app.include_router(feedback.router)
 app.include_router(saved.router)
 app.include_router(notifications.router)
@@ -63,7 +64,7 @@ if (FRONTEND_DIST / "assets").is_dir():
 
 API_ROOTS = {
     "analytics", "applications", "assistant", "auth", "feedback", "health",
-    "matching", "notifications", "opportunities", "participation", "profiles",
+    "matching", "notifications", "opportunities", "participation", "payments", "profiles",
     "saved", "schedules", "tasks", "users",
 }
 

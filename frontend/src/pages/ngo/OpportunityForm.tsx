@@ -4,6 +4,7 @@ import { Image as ImageIcon } from "lucide-react";
 import { api } from "../../api/client";
 import { useToast } from "../../components/Toast";
 import { Card, PageHeader, Spinner, ErrorState } from "../../components/UI";
+import GoogleMapPreview from "../../components/GoogleMapPreview";
 import { EVENT_CATEGORIES, getCategoryImage } from "../../data/eventCategories";
 
 const blank = {
@@ -97,6 +98,9 @@ export default function OpportunityForm() {
             <Field label="Preferred skills"><input className={input} value={form.preferred_skills || ""} onChange={(e) => set("preferred_skills", e.target.value)} /></Field>
             <Field label="Experience required"><input className={input} value={form.experience_required || ""} onChange={(e) => set("experience_required", e.target.value)} placeholder="Beginner / Intermediate / Advanced" /></Field>
             <Field label="Location"><input className={input} value={form.location || ""} onChange={(e) => set("location", e.target.value)} /></Field>
+            <div className="sm:col-span-2">
+              <GoogleMapPreview location={form.location} />
+            </div>
             <Field label="Start date"><input type="date" className={input} value={form.start_date || ""} onChange={(e) => set("start_date", e.target.value)} /></Field>
             <Field label="End date"><input type="date" className={input} value={form.end_date || ""} onChange={(e) => set("end_date", e.target.value)} /></Field>
             <Field label="Available days"><input className={input} value={form.available_days || ""} onChange={(e) => set("available_days", e.target.value)} placeholder="Saturday,Sunday" /></Field>

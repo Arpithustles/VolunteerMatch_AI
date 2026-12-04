@@ -8,7 +8,7 @@ export default defineConfig({
     proxy: Object.fromEntries(
       [
         "analytics", "applications", "assistant", "auth", "feedback", "health",
-        "matching", "notifications", "opportunities", "participation", "profiles",
+        "matching", "notifications", "opportunities", "participation", "payments", "profiles",
         "saved", "schedules", "tasks", "users",
       ].map((route) => [
         `/${route}`,

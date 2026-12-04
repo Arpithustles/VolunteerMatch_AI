@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../components/Toast";
+import { api } from "../../api/client";
 
 const roles = [
   {
@@ -42,11 +43,75 @@ export default function Register() {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [otpRequired, setOtpRequired] = useState<boolean | null>(null);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [otpLoading, setOtpLoading] = useState(false);
 
-  const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  useEffect(() => {
+    api.get<{ required: boolean; enabled: boolean }>("/auth/otp/config")
+      .then(({ required, enabled }) => {
+        setOtpRequired(required);
+        if (required && !enabled) setError("Email verification is required but email delivery is not configured.");
+      })
+      .catch(() => {
+        setOtpRequired(false);
+        setError("Could not load registration settings. Refresh the page and try again.");
+      });
+  }, []);
+
+  const set = (key: string, value: string) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    if (key === "email") {
+      setOtpSent(false);
+      setEmailVerified(false);
+      setOtpCode("");
+    }
+  };
+
+  const sendOtp = async () => {
+    if (!form.email.trim()) {
+      setError("Enter your email address first.");
+      return;
+    }
+    setOtpLoading(true);
+    setError("");
+    try {
+      await api.post("/auth/otp/request", { email: form.email });
+      setOtpSent(true);
+      push("Verification code sent to your email", "success");
+    } catch (err: any) {
+      setError(err.message || "Could not send verification code");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const verifyOtp = async () => {
+    setOtpLoading(true);
+    setError("");
+    try {
+      await api.post("/auth/otp/verify", { email: form.email, code: otpCode });
+      setEmailVerified(true);
+      push("Email verified", "success");
+    } catch (err: any) {
+      setError(err.message || "Could not verify email");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (otpRequired === null) {
+      setError("Registration settings are still loading. Please try again.");
+      return;
+    }
+    if (otpRequired && !emailVerified) {
+      setError("Verify your email address before creating an account.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -185,6 +250,43 @@ export default function Register() {
                 placeholder="you@example.com"
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-950 dark:focus:ring-emerald-900/40"
               />
+              {otpRequired && (
+                <div className="mt-2 space-y-2">
+                  {!otpSent ? (
+                    <button
+                      type="button"
+                      onClick={sendOtp}
+                      disabled={otpLoading || !form.email.trim()}
+                      className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-700 disabled:opacity-50 dark:border-emerald-900 dark:text-emerald-300"
+                    >
+                      {otpLoading ? "Sending code..." : "Send email verification code"}
+                    </button>
+                  ) : (
+                    <div className="flex gap-2">
+                      <input
+                        value={otpCode}
+                        onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        placeholder="6-digit code"
+                        aria-label="Email verification code"
+                        disabled={emailVerified}
+                        className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-400 dark:border-slate-700 dark:bg-slate-950"
+                      />
+                      <button
+                        type="button"
+                        onClick={verifyOtp}
+                        disabled={otpLoading || otpCode.length !== 6 || emailVerified}
+                        className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        {emailVerified ? "Verified" : otpLoading ? "Checking..." : "Verify"}
+                      </button>
+                    </div>
+                  )}
+                  {emailVerified && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Email address verified.</p>}
+                </div>
+              )}
             </div>
             <div>
               <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
@@ -202,10 +304,10 @@ export default function Register() {
             </div>
 
             <button
-              disabled={loading}
+              disabled={loading || otpRequired === null || (otpRequired && !emailVerified)}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+              {loading || otpRequired === null ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
               {form.role === "ngo" ? "Create organizer account" : "Create volunteer account"}
             </button>
 

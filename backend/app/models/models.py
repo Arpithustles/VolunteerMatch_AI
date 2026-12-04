@@ -48,6 +48,17 @@ class User(Base):
     applications: Mapped[list["Application"]] = relationship(back_populates="volunteer", foreign_keys="Application.volunteer_id")
     saved_opportunities: Mapped[list["SavedOpportunity"]] = relationship(back_populates="volunteer", cascade="all, delete-orphan")
 
+class EmailOTPChallenge(Base):
+    __tablename__ = "email_otp_challenges"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class VolunteerProfile(Base):
     __tablename__ = "volunteer_profiles"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -254,3 +265,17 @@ class ChatMessage(Base):
     role: Mapped[str] = mapped_column(String(20))  # user/assistant
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    opportunity_id: Mapped[int | None] = mapped_column(ForeignKey("opportunities.id", ondelete="SET NULL"), index=True)
+    provider_order_id: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    provider_payment_id: Mapped[str | None] = mapped_column(String(100), unique=True, index=True)
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="created", nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime)
